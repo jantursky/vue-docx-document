@@ -21,8 +21,8 @@
     "vue-pdf-document": "^1.4.0"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
-    "@playwright/test": "^1.65.0",
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1",
     "@types/node": "^26",
     "@types/qrcode": "^1.5.6",
     "@vitejs/plugin-vue": "^6",
