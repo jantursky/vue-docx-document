@@ -15,7 +15,18 @@ import { useDocxModel } from '../composables/useDocxModel'
 import type { DocxModel, ImageModel } from '../core/model'
 import { at } from '../preview/at'
 import { buildFlow, type Flow } from '../preview/flow'
-import { headingPages, layoutPages, measure, renderMeasure, renderPages } from '../preview/layout'
+import {
+  headingPages,
+  layoutPages,
+  measure,
+  mergeMeasurements,
+  renderMeasure,
+  renderPages,
+  signaturesOf,
+  type MeasureCache,
+  type Signatures,
+  type Skip,
+} from '../preview/layout'
 import type { Page } from '../preview/paginate'
 import type { RenderContext } from '../preview/render'
 
@@ -46,6 +57,9 @@ interface Draft {
   model: DocxModel
   flow: Flow
   urls: Map<Uint8Array, string>
+  /** Content signatures of the items and footnotes, and the ones already measured, which are not drawn again. */
+  signatures: Signatures
+  skip: Skip
 }
 
 interface Layout extends Draft {
@@ -58,6 +72,12 @@ const draft = shallowRef<Draft | null>(null)
 const layout = shallowRef<Layout | null>(null)
 const measureRoot = shallowRef<HTMLElement | null>(null)
 let version = 0
+// Heights from the last layout, by content signature. Only what the current document still uses is kept.
+let cache: MeasureCache = { items: new Map(), notes: new Map() }
+
+// Fonts that load later change heights, so nothing is cached while one is still loading.
+const fontsReady = (): boolean =>
+  typeof document === 'undefined' || !('fonts' in document) || document.fonts.status === 'loaded'
 
 const revoke = (urls: Map<Uint8Array, string> | undefined): void => {
   for (const url of urls?.values() ?? []) URL.revokeObjectURL(url)
@@ -83,13 +103,21 @@ watch(model, async (value) => {
   if (!value) return
   const current = ++version
   revoke(draft.value?.urls)
-  const next: Draft = { model: value, flow: buildFlow(value), urls: new Map() }
+  const flow = buildFlow(value)
+  const signatures = signaturesOf(flow, value, fontsReady())
+  // Anything whose signature was measured before is not drawn again.
+  const skip: Skip = { items: new Set(), notes: new Set() }
+  for (const [key, sig] of signatures.items) if (sig !== undefined && cache.items.has(sig)) skip.items.add(key)
+  for (const [id, sig] of signatures.notes) if (sig !== undefined && cache.notes.has(sig)) skip.notes.add(id)
+  const next: Draft = { model: value, flow, urls: new Map(), signatures, skip }
   draft.value = next
   await nextTick()
   if (current !== version || !measureRoot.value) return
-  const pages = layoutPages(next.flow, measure(measureRoot.value))
+  const merged = mergeMeasurements(signatures, cache, measure(measureRoot.value))
+  cache = merged.cache
+  const pages = layoutPages(flow, merged.measured)
   const previous = layout.value
-  layout.value = { ...next, pages, headingPages: headingPages(next.flow, pages, value) }
+  layout.value = { ...next, pages, headingPages: headingPages(flow, pages, value) }
   draft.value = null
   if (previous) revoke(previous.urls)
 })
@@ -148,7 +176,8 @@ const visuallyHidden = {
 // Rendered with h(): pages are built from the model, not from a fixed template.
 const Pages: FunctionalComponent = () =>
   layout.value ? renderPages(layout.value.pages, contextOf(layout.value, layout.value.headingPages), props.scale) : null
-const Measure: FunctionalComponent = () => (draft.value ? renderMeasure(contextOf(draft.value)) : null)
+const Measure: FunctionalComponent = () =>
+  draft.value ? renderMeasure(contextOf(draft.value), draft.value.skip) : null
 </script>
 
 <template>

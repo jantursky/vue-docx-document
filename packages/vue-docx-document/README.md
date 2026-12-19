@@ -88,6 +88,10 @@ const invoice = reactive({ customer: 'Ada', items: [{ name: 'Design review', pri
 
 The preview renders again, debounced, whenever the data the document reads changes. In Node, `await renderToBuffer(InvoiceDocument, props)` returns the bytes of the file.
 
+## Large documents
+
+The preview keeps each block's measured height while its content and column width stay the same, so editing one paragraph of a long document measures that paragraph, not the whole document. Pages outside the viewport skip painting but keep their size. Page layout and `.docx` output are unchanged. `bun run bench` in this package prints timings for resolving, writing and paginating large documents.
+
 ## Supported environments
 
 - **Vue:** `^3.5.0`. CI tests 3.5.0 and the newest release.

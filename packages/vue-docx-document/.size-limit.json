@@ -1,10 +1,26 @@
 [
   {
-    "name": "Library code (docx excluded)",
+    "name": "Library, everything (docx and Vue excluded)",
     "path": "dist/index.js",
     "ignore": ["vue", "docx"],
     "gzip": true,
     "limit": "26 kB"
+  },
+  {
+    "name": "Core: resolve and write (docx and Vue excluded)",
+    "path": "dist/index.js",
+    "ignore": ["vue", "docx"],
+    "gzip": true,
+    "limit": "14.5 kB",
+    "import": "{ renderToBuffer, renderToModel, useDocxModel, writeModel }"
+  },
+  {
+    "name": "Preview: DocxPreview and the core it uses (Vue excluded)",
+    "path": "dist/index.js",
+    "import": "{ DocxPreview }",
+    "ignore": ["vue", "docx"],
+    "gzip": true,
+    "limit": "22.5 kB"
   },
   {
     "name": "With docx, which loads on first export",

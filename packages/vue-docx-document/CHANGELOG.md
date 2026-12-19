@@ -4,6 +4,13 @@ All notable changes to `vue-docx-document` are listed here. The format follows [
 
 ## [Unreleased]
 
+### Changed
+
+- `DocxPreview` keeps each block's measured height between updates, keyed by its content and column width. Editing one paragraph of a long document measures that paragraph only. Blocks with images, and any layout while a font is still loading, are measured every time.
+- Pages outside the viewport skip painting (`content-visibility: auto`) and keep their full size, so the scroll height stays the same.
+- Image decoding copies less: data URIs decode into one buffer, a streamed image with a known length is read into one buffer, and type detection reads bytes without building strings. The same error messages and the same 20 MB limit apply.
+- The size check has an entry per feature: the whole library, core, and the preview.
+
 ## [1.1.2] - 2026-12-19
 
 ### Fixed

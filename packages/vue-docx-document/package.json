@@ -65,7 +65,8 @@
     "lint:package": "publint --strict && attw --pack . --profile esm-only",
     "prepublishOnly": "bun run typecheck && bun run test && bun run test:browser && bun run build && bun run lint:package && bun run test:pack",
     "test:pack": "node scripts/pack-test.js",
-    "size": "size-limit"
+    "size": "size-limit",
+    "bench": "bun test/bench/large.bench.ts"
   },
   "dependencies": {
     "docx": "^9.15.3"

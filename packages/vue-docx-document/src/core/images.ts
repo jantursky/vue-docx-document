@@ -25,7 +25,9 @@ const decodeDataUri = (uri: string): Uint8Array => {
   }
   try {
     const binary = atob(data.replace(/\s/g, ''))
-    return Uint8Array.from(binary, (char) => char.charCodeAt(0))
+    const bytes = new Uint8Array(binary.length)
+    for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index)
+    return bytes
   } catch {
     return fail(`The data URI "${describe(uri)}" is not valid base64.`)
   }
@@ -39,6 +41,12 @@ const readCapped = async (response: Response, url: string): Promise<Uint8Array> 
     const bytes = new Uint8Array(await response.arrayBuffer())
     return bytes.length > MAX_IMAGE_BYTES ? tooLarge() : bytes
   }
+  // With a known length the bytes go straight into one buffer. Once a chunk does not fit, the rest is
+  // gathered in chunks and copied once at the end.
+  const known = Number(response.headers.get('content-length') ?? 0)
+  const direct = known > 0 ? new Uint8Array(known) : undefined
+  let filled = 0
+  let spilled = false
   const chunks: Uint8Array[] = []
   let size = 0
   for (;;) {
@@ -49,10 +57,18 @@ const readCapped = async (response: Response, url: string): Promise<Uint8Array> 
       await reader.cancel()
       tooLarge()
     }
-    chunks.push(value)
+    if (direct && !spilled && size <= direct.length) {
+      direct.set(value, filled)
+      filled = size
+    } else {
+      spilled = true
+      chunks.push(value)
+    }
   }
+  if (!spilled) return direct ? direct.subarray(0, filled) : new Uint8Array(0)
   const bytes = new Uint8Array(size)
-  let offset = 0
+  if (direct) bytes.set(direct.subarray(0, filled), 0)
+  let offset = filled
   for (const chunk of chunks) {
     bytes.set(chunk, offset)
     offset += chunk.length
@@ -165,22 +181,50 @@ export const loadImage = (src: ImageSource, cache: ImageCache, options: ImageOpt
   return pending
 }
 
-const ascii = (bytes: Uint8Array, start: number, length: number): string =>
-  String.fromCharCode(...bytes.subarray(start, start + length))
+/** The ASCII text of `length` bytes from `start`. Built one byte at a time, so no argument list grows with the input. */
+const ascii = (bytes: Uint8Array, start: number, length: number): string => {
+  let text = ''
+  for (let index = start; index < start + length && index < bytes.length; index++) {
+    text += String.fromCharCode(bytes[index] ?? 0)
+  }
+  return text
+}
+
+/** Whether the bytes at `start` spell `text`, without building a string. */
+const startsWith = (bytes: Uint8Array, start: number, text: string): boolean => {
+  if (start + text.length > bytes.length) return false
+  for (let index = 0; index < text.length; index++) {
+    if (bytes[start + index] !== text.charCodeAt(index)) return false
+  }
+  return true
+}
 
 /** The image type from its first bytes, or undefined if it's none of the ones Word takes. */
 export const sniffType = (bytes: Uint8Array): ImageType | undefined => {
-  if (bytes[0] === 0x89 && ascii(bytes, 1, 3) === 'PNG') return 'png'
+  if (bytes[0] === 0x89 && startsWith(bytes, 1, 'PNG')) return 'png'
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpg'
-  if (ascii(bytes, 0, 4) === 'GIF8') return 'gif'
-  if (ascii(bytes, 0, 2) === 'BM') return 'bmp'
-  if (/^\uFEFF?\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i.test(svgHead(bytes))) {
-    return 'svg'
-  }
-  return undefined
+  if (startsWith(bytes, 0, 'GIF8')) return 'gif'
+  if (startsWith(bytes, 0, 'BM')) return 'bmp'
+  return looksLikeSvg(bytes) ? 'svg' : undefined
 }
 
-const svgHead = (bytes: Uint8Array): string => new TextDecoder().decode(bytes.subarray(0, 4096))
+/** The ASCII whitespace the SVG pattern also skips: space, tab, line feed, carriage return, form feed. */
+const SPACE = new Set([0x20, 0x09, 0x0a, 0x0d, 0x0c])
+
+/** Text starts with a BOM, whitespace, `<?xml`, a comment, a DOCTYPE or `<svg`; anything else is not SVG. */
+const svgCandidate = (bytes: Uint8Array): boolean => {
+  // A UTF-8 byte order mark is EF BB BF.
+  let index = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0
+  while (index < bytes.length && SPACE.has(bytes[index] ?? -1)) index++
+  return bytes[index] === 0x3c
+}
+
+const looksLikeSvg = (bytes: Uint8Array): boolean => {
+  // Binary formats and plain text fail the cheap test above, so they never decode text.
+  if (!svgCandidate(bytes)) return false
+  const head = new TextDecoder().decode(bytes.subarray(0, 4096))
+  return /^\uFEFF?\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i.test(head)
+}
 
 /** CSS px from an SVG length attribute, or undefined for percentages and anything unreadable. */
 const svgLength = (value: string | undefined): number | undefined => {

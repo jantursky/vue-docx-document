@@ -1,6 +1,6 @@
 import { h, type VNode } from 'vue'
 
-import type { BlockModel, DocxModel, HeaderFooterSet, SectionModel } from '../core/model'
+import type { BlockModel, DocxModel, HeaderFooterSet, ParagraphModel, SectionModel } from '../core/model'
 import { PT_PER_IN, PX_PER_IN } from '../core/units'
 import type { Flow } from './flow'
 import { formatNumber } from './format'
@@ -38,6 +38,95 @@ const sameGeometry = (a: SectionModel | undefined, b: SectionModel): boolean =>
   !!a && JSON.stringify([a.page, a.margin]) === JSON.stringify([b.page, b.margin])
 
 const toPoints = (px: number): number => (px * PT_PER_IN) / PX_PER_IN
+
+/** A measured height: the item's own, and for a table, each row's. */
+export interface Size {
+  height: number
+  rows?: number[]
+}
+
+/** Measurements already known from an earlier layout, by content signature. */
+export interface MeasureCache {
+  items: Map<string, Size>
+  notes: Map<string, number>
+}
+
+/** The signature of each flow item and footnote; undefined when its height may change after it's measured. */
+export interface Signatures {
+  items: Map<string, string | undefined>
+  notes: Map<number, string | undefined>
+}
+
+/** The items and notes `renderMeasure` leaves out, because their heights are already cached. */
+export interface Skip {
+  items: Set<string>
+  notes: Set<number>
+}
+
+/**
+ * A stable text for what a block lays out as at a given width. Images and anything with bytes return
+ * undefined, because their height can depend on data that loads later. A list paragraph includes its marker,
+ * which the flow keeps outside the block.
+ */
+export const signature = (flow: Flow, value: unknown, context: unknown): string | undefined => {
+  const state = { cacheable: true }
+  const text = JSON.stringify([context, value], (_key, node: unknown) => {
+    if (node instanceof Uint8Array) {
+      state.cacheable = false
+      return undefined
+    }
+    if (node && typeof node === 'object' && 'kind' in node && node.kind === 'paragraph') {
+      const marker = flow.markers.get(node as ParagraphModel)
+      if (marker !== undefined) return { ...node, marker }
+    }
+    return node
+  })
+  return state.cacheable ? text : undefined
+}
+
+/** The signatures of everything a layout measures. `fontsReady` false means nothing may be cached yet. */
+export const signaturesOf = (flow: Flow, model: DocxModel, fontsReady: boolean): Signatures => {
+  const defaults = model.defaults
+  const items = new Map<string, string | undefined>()
+  for (const { section, items: sectionItems } of flow.sections) {
+    const width = columnWidth(section)
+    for (const item of sectionItems) {
+      items.set(item.key, fontsReady ? signature(flow, item.block, { width, defaults }) : undefined)
+    }
+  }
+  const noteWidth = textWidth(at(model.sections, 0))
+  const notes = new Map<number, string | undefined>()
+  for (const note of model.footnotes) {
+    notes.set(note.id, fontsReady ? signature(flow, note, { width: noteWidth, defaults }) : undefined)
+  }
+  return { items, notes }
+}
+
+/**
+ * Combines the heights measured now with the cached ones, per item and footnote. Returns what the layout
+ * needs, and the cache for the next layout: exactly the signatures of this document, so stale entries drop.
+ */
+export const mergeMeasurements = (
+  signatures: Signatures,
+  cache: MeasureCache,
+  fresh: Measurements,
+): { measured: Measurements; cache: MeasureCache } => {
+  const measured: Measurements = { items: new Map(), notes: new Map() }
+  const next: MeasureCache = { items: new Map(), notes: new Map() }
+  for (const [key, sig] of signatures.items) {
+    const size = fresh.items.get(key) ?? (sig === undefined ? undefined : cache.items.get(sig))
+    if (!size) continue
+    measured.items.set(key, size)
+    if (sig !== undefined) next.items.set(sig, size)
+  }
+  for (const [id, sig] of signatures.notes) {
+    const height = fresh.notes.get(id) ?? (sig === undefined ? undefined : cache.notes.get(sig))
+    if (height === undefined) continue
+    measured.notes.set(id, height)
+    if (sig !== undefined) next.notes.set(sig, height)
+  }
+  return { measured, cache: next }
+}
 
 /** Reads the heights of the measuring layer that `renderMeasure` draws. */
 export const measure = (root: HTMLElement): Measurements => {
@@ -135,27 +224,35 @@ const sheetStyle = (model: DocxModel) => ({
 })
 
 /** Every flow item and footnote at its column width, hidden, so `measure` can read the heights. */
-export const renderMeasure = (ctx: RenderContext): VNode =>
+export const renderMeasure = (ctx: RenderContext, skip: Skip = { items: new Set(), notes: new Set() }): VNode =>
   h('div', { style: sheetStyle(ctx.model) }, [
     ...ctx.flow.sections.map(({ section, items }, index) =>
       h(
         'div',
         { 'data-docx-measure-section': index, style: { width: pt(columnWidth(section)) } },
-        items.map((item) =>
-          h(
-            'div',
-            { 'data-docx-measure-item': item.key, style: { display: 'flow-root' } },
-            renderBlock(item.block, { ...ctx, width: columnWidth(section) }),
+        items
+          .filter((item) => !skip.items.has(item.key))
+          .map((item) =>
+            h(
+              'div',
+              { 'data-docx-measure-item': item.key, style: { display: 'flow-root' } },
+              renderBlock(item.block, { ...ctx, width: columnWidth(section) }),
+            ),
           ),
-        ),
       ),
     ),
     h(
       'div',
       { style: { width: pt(textWidth(at(ctx.model.sections, 0))) } },
-      ctx.model.footnotes.map((note) =>
-        h('div', { 'data-docx-measure-note': note.id, style: { display: 'flow-root' } }, renderFootnote(note.id, ctx)),
-      ),
+      ctx.model.footnotes
+        .filter((note) => !skip.notes.has(note.id))
+        .map((note) =>
+          h(
+            'div',
+            { 'data-docx-measure-note': note.id, style: { display: 'flow-root' } },
+            renderFootnote(note.id, ctx),
+          ),
+        ),
     ),
   ])
 
@@ -208,6 +305,9 @@ export const renderPages = (pages: Page[], ctx: RenderContext, scale: number): V
           height: pt(height * scale),
           margin: '0 auto 16px',
           overflow: 'hidden',
+          // Off-screen pages skip painting but keep their size, so the scroll height stays put.
+          contentVisibility: 'auto',
+          containIntrinsicSize: `${pt(width * scale)} ${pt(height * scale)}`,
           background: '#ffffff',
           boxShadow: '0 1px 4px rgba(0, 0, 0, 0.25)',
         },

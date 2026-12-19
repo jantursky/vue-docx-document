@@ -38,6 +38,25 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+describe('sniffType, cheaply', () => {
+  it('reads SVG behind a byte order mark, prolog, comments and a DOCTYPE', () => {
+    const bom = Uint8Array.from([0xef, 0xbb, 0xbf, ...text('<svg >')])
+    expect(sniffType(bom)).toBe('svg')
+    expect(sniffType(text('\f <svg >'))).toBe('svg')
+    expect(sniffType(text('<!-- a -->\n<!DOCTYPE svg>\n<svg >'))).toBe('svg')
+  })
+
+  it('gives up without decoding text when the first character is not <', () => {
+    expect(sniffType(text('plain words, no markup'))).toBeUndefined()
+    expect(sniffType(new Uint8Array(0))).toBeUndefined()
+    expect(sniffType(bytes(0x89, 0x50))).toBeUndefined()
+  })
+
+  it('does not match a PNG signature that is cut short', () => {
+    expect(sniffType(bytes(0x89, 0x50, 0x4e))).toBeUndefined()
+  })
+})
+
 describe('sniffType', () => {
   it('knows PNG, JPEG, GIF, BMP and SVG', () => {
     expect(sniffType(PNG)).toBe('png')
@@ -151,6 +170,80 @@ describe('loadImage', () => {
     await expect(loadImage('https://example.com/offline.png', new Map())).rejects.toThrow('network down')
     await expect(loadImage('https://example.com/huge.png', new Map())).rejects.toThrow('larger than 20 MB')
     await expect(loadImage('https://example.com/stream.png', new Map())).rejects.toThrow('larger than 20 MB')
+  })
+
+  it('reads a streamed body into one buffer when the length is known, and gathers it when not', async () => {
+    const chunked = (parts: Uint8Array[], headers: Record<string, string>) => {
+      let index = 0
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          const part = parts[index++]
+          if (part) controller.enqueue(part)
+          else controller.close()
+        },
+      })
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(headers),
+        body,
+        arrayBuffer: () => Promise.reject(new Error('unused')),
+      }
+    }
+    const first = PNG.subarray(0, 10)
+    const second = PNG.subarray(10)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(chunked([first, second], { 'content-length': String(PNG.length) }))),
+    )
+    expect(await loadImage('https://example.com/known.png', new Map())).toEqual(PNG)
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(chunked([first, second], {}))),
+    )
+    expect(await loadImage('https://example.com/unknown.png', new Map())).toEqual(PNG)
+
+    // A body longer than its declared length spills into the gathered path without losing order.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(chunked([first, second], { 'content-length': '4' }))),
+    )
+    expect(await loadImage('https://example.com/longer.png', new Map())).toEqual(PNG)
+
+    // A body shorter than its declared length keeps only the bytes that arrived.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(chunked([first], { 'content-length': '999' }))),
+    )
+    expect(await loadImage('https://example.com/shorter.png', new Map())).toEqual(first)
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(chunked([], { 'content-length': '5' }))),
+    )
+    expect(await loadImage('https://example.com/empty.png', new Map())).toEqual(new Uint8Array(0))
+  })
+
+  it('rejects a URL that does not parse', async () => {
+    await expect(loadImage('http://[::1', new Map())).rejects.toThrow('is not an image URL or data URI')
+  })
+
+  it('decodes a 15 MB base64 data URI byte for byte', async () => {
+    const size = 15 * 1024 * 1024
+    const raw = new Uint8Array(size)
+    for (let index = 0; index < size; index += 4096) raw[index] = index % 251
+    let binary = ''
+    for (let index = 0; index < size; index += 0x8000) {
+      binary += String.fromCharCode(...raw.subarray(index, index + 0x8000))
+    }
+    const uri = `data:image/png;base64,${btoa(binary)}`
+    const started = performance.now()
+    const decoded = await loadImage(uri, new Map())
+    expect(performance.now() - started).toBeLessThan(5000)
+    expect(decoded.length).toBe(size)
+    expect(decoded[4096]).toBe(raw[4096])
+    expect(decoded[size - 1]).toBe(raw[size - 1])
   })
 
   it('reads bodies without a stream', async () => {
