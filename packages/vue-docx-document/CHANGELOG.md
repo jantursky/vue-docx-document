@@ -4,6 +4,8 @@ All notable changes to `vue-docx-document` are listed here. The format follows [
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-19
+
 ### Added
 
 - Lenient rendering: with an `onWarn` handler or `strict: false`, a misplaced element (such as text directly in a `<List>`, a `<TableCell>` outside a `<TableRow>` or a `<Paragraph>` outside a `<Section>`), a `<Document>` without a `<Section>` and an image that fails to load are left out with a warning, and the rest of the document is written. Without either option they still throw. `strict: true` rejects the render on the first warning. The render functions, the `DocxInstance` methods, `useDocx` and `useDocxModel` take these options.
@@ -43,7 +45,8 @@ All notable changes to `vue-docx-document` are listed here. The format follows [
 
 - First release.
 
-[Unreleased]: https://github.com/jantursky/vue-docx-document/compare/1.0.2...HEAD
+[Unreleased]: https://github.com/jantursky/vue-docx-document/compare/1.1.0...HEAD
+[1.1.0]: https://github.com/jantursky/vue-docx-document/compare/1.0.2...1.1.0
 [1.0.2]: https://github.com/jantursky/vue-docx-document/compare/1.0.1...1.0.2
 [1.0.1]: https://github.com/jantursky/vue-docx-document/compare/1.0.0...1.0.1
 [1.0.0]: https://github.com/jantursky/vue-docx-document/releases/tag/1.0.0
