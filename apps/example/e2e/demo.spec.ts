@@ -126,7 +126,11 @@ test('the preview options example zooms and shows the error slot for a broken im
   const example = page.locator('#example-preview')
   const page1 = example.locator('[data-docx-page]').first()
   await expect(page1).toBeVisible()
-  const before = (await page1.boundingBox())!.width
+  // Read the width once the page has a box; WebKit can report none for a moment after it shows.
+  const before = await expect
+    .poll(async () => (await page1.boundingBox())?.width ?? 0)
+    .toBeGreaterThan(0)
+    .then(async () => (await page1.boundingBox())?.width ?? 0)
   await example.getByLabel(/^Zoom/).fill('0.5')
   // The page re-renders on zoom, so the box can be missing for a moment; keep polling until it shrinks.
   await expect.poll(async () => (await page1.boundingBox())?.width ?? before).toBeLessThan(before * 0.6)
