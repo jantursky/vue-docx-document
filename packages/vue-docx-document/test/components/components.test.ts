@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSSRApp, defineComponent, h, nextTick } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 
-import { DocxDownloadButton, DocxPreview, Image, Paragraph, Section } from '../../src'
+import { Document, DocxDownloadButton, DocxPreview, Image, PageBreak, Paragraph, Section } from '../../src'
 import Report from '../fixtures/Report.vue'
 import { Names, PNG, singleSection } from '../fixtures'
 
@@ -20,13 +20,80 @@ afterEach(() => {
 })
 
 describe('DocxPreview', () => {
+  it('announces loading in a polite status region that stays in the DOM', async () => {
+    const wrapper = mount(DocxPreview, { props: { document: Names, documentProps: { names: ['a'] }, debounce: 0 } })
+    wrappers.push(wrapper)
+    const status = wrapper.find('[role="status"]')
+    expect(status.attributes('aria-live')).toBe('polite')
+    expect(status.text()).toBe('Loading preview')
+    await until(() => wrapper.find('[data-docx-page]').exists())
+    expect(wrapper.find('[role="status"]').text()).toBe('')
+  })
+
+  it('leaves the status empty on error, so the alert is the only announcement', async () => {
+    const wrapper = mount(DocxPreview, { props: { document: Names, documentProps: { names: [null] }, debounce: 0 } })
+    wrappers.push(wrapper)
+    await until(() => wrapper.find('[role="alert"]').exists())
+    expect(wrapper.find('[role="status"]').text()).toBe('')
+  })
+
+  it('adds a focusable scroll region only when the scaled pages overflow the root', async () => {
+    const observed: ((entries: { contentRect: { width: number } }[]) => void)[] = []
+    class FakeObserver {
+      constructor(callback: (entries: { contentRect: { width: number } }[]) => void) {
+        observed.push(callback)
+      }
+      observe() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', FakeObserver)
+    try {
+      const wrapper = mount(DocxPreview, {
+        props: { document: Names, documentProps: { names: ['a'] }, debounce: 0, scale: 2, label: 'Report' },
+        attachTo: document.body,
+      })
+      wrappers.push(wrapper)
+      await until(() => wrapper.find('[data-docx-page]').exists())
+      expect(wrapper.find('[data-docx-preview-scroll]').exists()).toBe(false)
+      observed.at(-1)!([{ contentRect: { width: 200 } }])
+      await until(() => wrapper.find('[data-docx-preview-scroll]').exists())
+      const region = wrapper.find('[data-docx-preview-scroll]')
+      expect(region.attributes()).toMatchObject({ role: 'region', tabindex: '0', 'aria-label': 'Report pages' })
+      expect(region.find('[data-docx-page]').exists()).toBe(true)
+      observed.at(-1)!([{ contentRect: { width: 4000 } }])
+      await until(() => !wrapper.find('[data-docx-preview-scroll]').exists())
+      expect(wrapper.find('[data-docx-preview-scroll]').exists()).toBe(false)
+      expect(wrapper.find('[tabindex]').exists()).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('names every page "Page N of M" across sections, with the same total in each', async () => {
+    const Two = defineComponent(
+      () => () =>
+        h(Document, null, () => [
+          h(Section, null, () => [h(Paragraph, null, () => 'one'), h(PageBreak)]),
+          h(Section, null, () => h(Paragraph, null, () => 'two')),
+        ]),
+    )
+    const wrapper = mount(DocxPreview, { props: { document: Two } })
+    wrappers.push(wrapper)
+    await until(() => wrapper.find('[data-docx-page]').exists())
+    const labels = wrapper.findAll('[data-docx-page]').map((page) => page.attributes('aria-label'))
+    const total = labels.length
+    expect(labels).toEqual(Array.from({ length: total }, (_, index) => `Page ${index + 1} of ${total}`))
+    expect(total).toBeGreaterThanOrEqual(2)
+  })
+
   it('shows the loading slot, then pages', async () => {
     const wrapper = mount(DocxPreview, {
       props: { document: Report, documentProps: { title: 'Hello', points: ['A'] } },
       slots: { loading: 'Rendering…' },
     })
     wrappers.push(wrapper)
-    expect(wrapper.text()).toBe('Rendering…')
+    expect(wrapper.text()).toContain('Rendering…')
+    expect(wrapper.find('[role="status"]').text()).toBe('Loading preview')
     expect(wrapper.attributes('aria-busy')).toBe('true')
     await until(() => wrapper.find('[data-docx-page]').exists())
     expect(wrapper.attributes('aria-label')).toBe('Document preview')

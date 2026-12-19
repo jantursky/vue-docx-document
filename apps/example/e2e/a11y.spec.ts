@@ -56,3 +56,58 @@ for (const colorScheme of ['light', 'dark'] as const) {
     })
   })
 }
+
+test.describe('mobile viewport', () => {
+  test.skip(({ isMobile }) => !isMobile, 'runs in the mobile projects only')
+
+  test('the overview and the generator have no accessibility violations', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.locator('#example-report [data-docx-page]').first()).toBeVisible()
+    expect(await audit(page)).toEqual([])
+    await page.goto('/#generator')
+    await expect(page.locator('[data-docx-page]').first()).toBeVisible({ timeout: 15_000 })
+    expect(await audit(page)).toEqual([])
+  })
+
+  test('the demo controls are at least 44 CSS px in both directions', async ({ page }) => {
+    await page.goto('/#generator')
+    await expect(page.locator('[data-docx-page]').first()).toBeVisible({ timeout: 15_000 })
+    const controls = page.locator(
+      'main button:visible:not([data-docx-preview] *), main input:visible:not([type="hidden"]), main select:visible, main textarea:visible, main [role="tab"]:visible',
+    )
+    const small: string[] = []
+    for (const control of await controls.all()) {
+      // A native checkbox ignores min-height, so its target is the label around it, which is clickable too.
+      const type = await control.getAttribute('type')
+      const target = type === 'checkbox' || type === 'radio' ? control.locator('xpath=ancestor::label[1]') : control
+      const box = await target.boundingBox()
+      if (!box) continue
+      if (box.width < 43.5 || box.height < 43.5) {
+        const label = (await target.evaluate((node) => node.outerHTML)).slice(0, 120)
+        small.push(`${Math.round(box.width)}x${Math.round(box.height)} ${label}`)
+      }
+    }
+    expect(small).toEqual([])
+  })
+})
+
+test.describe('reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' })
+
+  test('no element has a transition or animation, and scrolling is not smooth', async ({ page }) => {
+    await page.goto('/')
+    const moving = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('*')]
+        .map((node) => {
+          const style = getComputedStyle(node)
+          const durations = [style.transitionDuration, style.animationDuration]
+          return durations.some((value) => value.split(',').some((part) => parseFloat(part) > 0))
+            ? `${node.tagName.toLowerCase()}.${node.className}`
+            : ''
+        })
+        .filter(Boolean),
+    )
+    expect(moving).toEqual([])
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior)).toBe('auto')
+  })
+})

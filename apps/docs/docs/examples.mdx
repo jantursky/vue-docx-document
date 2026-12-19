@@ -29,6 +29,24 @@ A reactive form drives the document: a table with `v-for` rows, a `v-if` stamp a
 
 The demo app has a services agreement on its [own tab](https://vue-docx-document.vercel.app/#contract): nested numbered clauses, a table of contents, a footnote, Schedule A tables, a signature table and a "Page X of Y" footer. The source is in `apps/example/src/contract`, and the [contracts guide](/guides/contracts) walks through it.
 
+## Structure
+
+Two sections with different page setups, columns with a column break, a bookmark that a link jumps to, a page break, and first and even headers. Each part of the document that is not a plain paragraph is in the source.
+
+<Component path="StructureExample" />
+
+## Outputs
+
+The same document written as a `.docx` byte array, a base64 string and a Blob, with the start of the base64 string checked. Every output comes from one component; the Code tab shows the calls.
+
+<Component path="OutputsExample" />
+
+## Preview options
+
+Zoom, a debounce slider, a custom loading slot, and an error slot. Break the image to see the error slot, which shows the `DocxError` code.
+
+<Component path="PreviewOptionsExample" />
+
 ## One invoice, two formats
 
 The demo app builds the same invoice as a Word file and a PDF from one template. Open it at [vue-docx-document.vercel.app](https://vue-docx-document.vercel.app) and see [One template, two formats](/guides/one-template-two-formats).

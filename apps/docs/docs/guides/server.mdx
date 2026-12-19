@@ -57,6 +57,51 @@ createServer(async (request, response) => {
 
 The same call works in a Nuxt server route or any handler that can return bytes. Render before you send the status line, so a failed render can still answer with an error status.
 
+## Nuxt server route
+
+In Nuxt, `server/api/invoice.get.ts` returns the bytes and sets the headers. The `.vue` document is compiled by Nuxt's build, so import it directly:
+
+```ts server/api/invoice.get.ts
+import { DOCX_MIME, renderToBuffer } from 'vue-docx-document'
+
+import InvoiceDocument from '~/documents/InvoiceDocument.vue'
+
+export default defineEventHandler(async (event) => {
+  const query = getQuery(event)
+  const file = await renderToBuffer(InvoiceDocument, { customer: String(query.customer ?? 'Ada') })
+
+  setResponseHeaders(event, {
+    'content-type': DOCX_MIME,
+    'content-length': String(file.length),
+    'content-disposition': 'attachment; filename="invoice.docx"',
+  })
+  return file
+})
+```
+
+Render before `setResponseHeaders()`, so an error reaches Nuxt's error handler instead of a half-written response. On the page, link to the route or call it with `$fetch`:
+
+```vue
+<script setup lang="ts">
+import { DocxPreview } from 'vue-docx-document'
+import InvoiceDocument from '~/documents/InvoiceDocument.vue'
+
+const customer = ref('Ada')
+</script>
+
+<template>
+  <input v-model="customer" aria-label="Customer" />
+  <a :href="`/api/invoice?customer=${encodeURIComponent(customer)}`" download>Download DOCX</a>
+
+  <ClientOnly>
+    <DocxPreview :document="InvoiceDocument" :document-props="{ customer }" />
+    <template #fallback><p>Preview loads in the browser.</p></template>
+  </ClientOnly>
+</template>
+```
+
+`DocxPreview` measures the pages in the browser, so it must render on the client only. Wrap it in `<ClientOnly>`. The server route stays the source of the file, so the download is the same bytes the server would send.
+
 ## Other outputs
 
 `renderToBlob()` and `renderToBase64()` do the same for a `Blob` and a base64 string. `renderToModel()` returns the resolved model and never loads `docx`, which is handy in tests: assert on the model instead of unzipping the file.

@@ -1,0 +1,41 @@
+---
+title: Escape hatch
+description: Take the docx Document the components build, and change it with the docx package when the components do not cover a feature.
+---
+
+The components cover most of Word. For the rest, `createDocx()` gives you the `docx` `Document` the components built, so you can pack it yourself or hand it to the `docx` API.
+
+```ts export.ts
+import { Packer } from 'docx'
+import { createDocx } from 'vue-docx-document'
+
+import ReportDocument from './ReportDocument.vue'
+
+export async function exportReport(year: number): Promise<Uint8Array> {
+  const instance = createDocx(ReportDocument, { year })
+  try {
+    const document = await instance.toDocx()
+    return await Packer.toBuffer(document)
+  } finally {
+    instance.unmount()
+  }
+}
+```
+
+`toDocx()` resolves to the `docx` `Document` for the current props. It is the same object `toBuffer()` packs, so `Packer.toBuffer()` gives the same bytes. Call `unmount()` when you are done, as with any instance.
+
+## Install docx
+
+`vue-docx-document` depends on `docx` 9.x, and the `Packer` import above comes from the same package. Install `docx` in your project too, so the import resolves, and keep it on the same major version as the library. Two copies of `docx` can disagree about classes, so prefer the one the library already installed.
+
+## What the preview does not see
+
+The preview reads the library's model, not the `docx` Document. A change you make to the `docx` Document, such as an extra element added through the `docx` API, is in the file but not in `<DocxPreview>`. If a feature matters on the page as well as in the file, add it through the components.
+
+## Changing the document from outside
+
+The write methods and the render functions, such as `toBuffer()` and `renderToBuffer()`, take a `transform` option that receives the `docx` Document before it is packed. It can return a replacement document. Use it for document-wide changes that you want in the file only, and `toDocx()` when you want to pack the `docx` Document yourself. See [Functions](/reference/functions#transform).
+
+## When a component is missing
+
+Check [Feature coverage](/reference/feature-coverage) first. Anything in the "Not covered" table, such as charts or comments, has no component, so the `docx` API is the way to add it.

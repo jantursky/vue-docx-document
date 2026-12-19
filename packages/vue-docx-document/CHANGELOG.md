@@ -4,6 +4,11 @@ All notable changes to `vue-docx-document` are listed here. The format follows [
 
 ## [Unreleased]
 
+### Added
+
+- `DocxPreview` announces its state in a polite `role="status"` region: "Loading preview" while it draws, and nothing once it is done. An error is announced once, by the error message, not by the status region.
+- `DocxPreview` wraps pages that are wider than its container in a focusable scroll region (`role="region"`, tab stop, named by `label`). The region only appears when the pages overflow, so a preview that fits has no extra tab stop.
+
 ## [1.1.0] - 2026-12-19
 
 ### Added

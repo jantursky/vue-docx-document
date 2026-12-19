@@ -56,16 +56,38 @@ A `<Document>` holds one or more `<Section>`s. A section is a run of pages with 
 </Section>
 ```
 
-### First and even pages
+### First and even headers
 
-`type` is `default`, `first` or `even`.
+`type` is `default`, `first` or `even`. A `default` header serves every page that has no other header of its kind.
+
+This section has a cover page with no running header, and a body where odd and even pages carry different headers, with the title on the right and the author on the left:
 
 ```vue
-<Header type="first"><Paragraph heading="title">Quarterly report</Paragraph></Header>
-<Header><Paragraph>Quarterly report</Paragraph></Header>
+<Document>
+  <Section>
+    <Header type="first">
+      <Paragraph>Cover pages have no running header.</Paragraph>
+    </Header>
+    <Header>
+      <Paragraph align="right">Quarterly report</Paragraph>
+    </Header>
+    <Header type="even">
+      <Paragraph align="left">Ada Lovelace</Paragraph>
+    </Header>
+    <Footer>
+      <Paragraph align="center"><PageNumber /></Paragraph>
+    </Footer>
+
+    <Paragraph heading="title">Quarterly report</Paragraph>
+    <PageBreak />
+    <Paragraph>Page 2, an even page, shows the author.</Paragraph>
+    <PageBreak />
+    <Paragraph>Page 3, an odd page, shows the title.</Paragraph>
+  </Section>
+</Document>
 ```
 
-A `type="first"` header or footer gives that section a different first page. A `type="even"` one turns on separate odd and even pages for the whole document, and the `default` header then serves odd pages.
+Use `type="first"` on a header or footer to give that section a different first page. A `type="even"` header turns on separate odd and even pages for the whole document, and the `default` header then serves the odd pages. If a document has an even header, give it a default header too, or the odd pages have none.
 
 ## Page numbers
 

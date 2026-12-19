@@ -107,3 +107,29 @@ test('remembers the theme', async ({ page }) => {
   await page.getByRole('button', { name: /Theme/ }).click()
   await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/)
 })
+
+test('the structure example renders its sections and shows its source', async ({ page }) => {
+  const example = page.locator('#example-structure')
+  await expect(example.locator('[data-docx-page]').first()).toBeVisible()
+  expect(await example.locator('[data-docx-page]').count()).toBeGreaterThanOrEqual(2)
+  await example.getByRole('button', { name: 'View source' }).click()
+  await expect(example.getByRole('tab', { name: 'StructureDocument.vue' })).toBeVisible()
+})
+
+test('the outputs example shows the zip signature in base64', async ({ page }) => {
+  const example = page.locator('#example-outputs')
+  await example.getByRole('button', { name: 'Run the outputs' }).click()
+  await expect(example.getByText('starts with UEsDB')).toBeVisible()
+})
+
+test('the preview options example zooms and shows the error slot for a broken image', async ({ page }) => {
+  const example = page.locator('#example-preview')
+  const page1 = example.locator('[data-docx-page]').first()
+  await expect(page1).toBeVisible()
+  const before = (await page1.boundingBox())!.width
+  await example.getByLabel(/^Zoom/).fill('0.5')
+  // The page re-renders on zoom, so the box can be missing for a moment; keep polling until it shrinks.
+  await expect.poll(async () => (await page1.boundingBox())?.width ?? before).toBeLessThan(before * 0.6)
+  await example.getByLabel('Break the image, to see the error slot').check()
+  await expect(example.getByRole('alert')).toContainText('Could not draw this document (image-failed)')
+})

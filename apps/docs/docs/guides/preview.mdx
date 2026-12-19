@@ -25,6 +25,14 @@ Each page is an `<article data-docx-page>`, sized to the section's page. Margins
 
 The preview never loads the `docx` engine. It reads the resolved model, so it is cheap to ship to a page that only needs to show a document.
 
+## Status and keyboard access
+
+The preview tells screen readers what it is doing. A polite `role="status"` region says "Loading preview" while the pages are drawn, and stays empty once they are done. On an error the alert paragraph carries the message, so the status region stays empty and the error is read once.
+
+When the pages are wider than the preview, for example a landscape page at `scale="1.5"` in a narrow column, the pages sit in a scroll region. The region takes focus with Tab and scrolls with the arrow keys. It is named by `label`, so give each preview its own name when there are several on one page. A preview whose pages fit has no region and no extra tab stop.
+
+Each page is an `<article>` named "Page 2 of 5", counted across all sections, so a screen reader can tell where it is in the document. See [Accessibility](/guides/accessibility).
+
 ## Pagination is approximate
 
 Word decides where a line breaks and where a page ends. The preview measures blocks in the browser and moves a block to the next page when it overflows. Fonts that are not installed on the viewer's machine, hyphenation, widow control and Word's own line spacing all move text by a little. Treat the preview as a faithful sketch, and expect the page count in Word to differ by a page on long documents.

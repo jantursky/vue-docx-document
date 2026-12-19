@@ -2,6 +2,8 @@
 
 :root {
   --header-height: 60px;
+  /* The smallest comfortable touch target (WCAG 2.5.5 suggests 44 CSS px). */
+  --target-min: 44px;
 }
 
 *,
@@ -16,9 +18,14 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* Every transition and animation, present and future, is switched off for reduced motion. */
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -310,6 +317,31 @@ pre {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
+}
+
+/* A long label wraps inside its button rather than pushing a narrow card wider than the screen. */
+.actions .button {
+  height: auto;
+  padding-block: 10px;
+  white-space: normal;
+  text-align: center;
+}
+
+.outputs {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  font-size: 13px;
+}
+
+.outputs dt {
+  color: var(--color-muted);
+}
+
+.outputs dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Hero */
@@ -1206,4 +1238,26 @@ input[type='color'] {
 
 .gen-deliverable .gen-actions {
   justify-content: flex-start;
+}
+
+/* Touch screens get 44 px targets; the dense desktop layout keeps its sizes. */
+@media (pointer: coarse) {
+  .button,
+  .button-small,
+  .theme-toggle,
+  .tabs button,
+  .segmented button,
+  .gen-actions button,
+  .copy,
+  .check,
+  input,
+  select,
+  textarea {
+    min-height: var(--target-min);
+    min-width: var(--target-min);
+  }
+  /* WebKit draws native selects at their own height, so the height is set as well. */
+  select {
+    height: var(--target-min);
+  }
 }

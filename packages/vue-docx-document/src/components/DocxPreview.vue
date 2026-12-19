@@ -2,6 +2,7 @@
 import {
   computed,
   nextTick,
+  onMounted,
   onScopeDispose,
   shallowRef,
   useId,
@@ -12,6 +13,7 @@ import {
 
 import { useDocxModel } from '../composables/useDocxModel'
 import type { DocxModel, ImageModel } from '../core/model'
+import { at } from '../preview/at'
 import { buildFlow, type Flow } from '../preview/flow'
 import { headingPages, layoutPages, measure, renderMeasure, renderPages } from '../preview/layout'
 import type { Page } from '../preview/paginate'
@@ -101,6 +103,48 @@ onScopeDispose(() => {
 const busy = computed(() => loading.value || draft.value !== null)
 const message = computed(() => (error.value instanceof Error ? error.value.message : String(error.value)))
 
+// Polite announcement. On error the alert paragraph is the one announcement, so the status stays empty.
+const status = computed(() => (error.value ? '' : busy.value ? 'Loading preview' : ''))
+
+// Pages wider than the root get a focusable scroll region, so the keyboard can reach the overflow.
+// Widths are CSS points on the page; the root is measured in CSS pixels (4/3 px per pt).
+const root = shallowRef<HTMLElement | null>(null)
+const rootWidth = shallowRef(0)
+let observer: ResizeObserver | undefined
+onMounted(() => {
+  if (typeof ResizeObserver === 'undefined' || !root.value) return
+  // Set a frame later: the scroll region changes the layout the observer measures.
+  observer = new ResizeObserver(([entry]) => {
+    const width = entry?.contentRect.width ?? 0
+    requestAnimationFrame(() => {
+      rootWidth.value = width
+    })
+  })
+  observer.observe(root.value)
+})
+onScopeDispose(() => observer?.disconnect())
+
+const widestPage = computed(() => {
+  if (!layout.value) return 0
+  const { model, pages } = layout.value
+  return Math.max(...pages.map((page) => at(model.sections, page.section).page.width))
+})
+const scrolls = computed(
+  () => layout.value !== null && rootWidth.value > 0 && widestPage.value * props.scale > (rootWidth.value * 3) / 4,
+)
+
+const visuallyHidden = {
+  position: 'absolute',
+  width: '1px',
+  height: '1px',
+  margin: '-1px',
+  padding: 0,
+  border: 0,
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+  whiteSpace: 'nowrap',
+} as const
+
 // Rendered with h(): pages are built from the model, not from a fixed template.
 const Pages: FunctionalComponent = () =>
   layout.value ? renderPages(layout.value.pages, contextOf(layout.value, layout.value.headingPages), props.scale) : null
@@ -109,6 +153,7 @@ const Measure: FunctionalComponent = () => (draft.value ? renderMeasure(contextO
 
 <template>
   <section
+    ref="root"
     data-docx-preview
     :lang="layout?.model.defaults.language"
     :aria-label="label"
@@ -116,10 +161,23 @@ const Measure: FunctionalComponent = () => (draft.value ? renderMeasure(contextO
     :data-loading="busy ? '' : undefined"
     :style="{ position: 'relative' }"
   >
+    <p role="status" aria-live="polite" data-docx-preview-status :style="visuallyHidden">{{ status }}</p>
     <slot v-if="error" name="error" :error="error">
       <p role="alert" data-docx-preview-error>{{ message }}</p>
     </slot>
-    <Pages v-else-if="layout" />
+    <template v-else-if="layout">
+      <div
+        v-if="scrolls"
+        role="region"
+        tabindex="0"
+        data-docx-preview-scroll
+        :aria-label="`${label} pages`"
+        style="overflow-x: auto"
+      >
+        <Pages />
+      </div>
+      <Pages v-else />
+    </template>
     <slot v-else name="loading" />
     <div
       v-if="draft"

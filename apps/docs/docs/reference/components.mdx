@@ -231,6 +231,8 @@ Where: a block container. No children.
 
 See [Preview](/guides/preview) for the props and slots.
 
+Markup: the root is a `<section>` labelled by `label`. It contains a `role="status"` paragraph (visually hidden, polite) that reads "Loading preview" while the pages are drawn, and, when the pages are wider than the preview, a focusable `role="region"` scroll wrapper named by `label` (`data-docx-preview-scroll`). Each page is an `<article data-docx-page>` named "Page N of M".
+
 ### DocxDownloadButton
 
 | prop            | type                      | default           |

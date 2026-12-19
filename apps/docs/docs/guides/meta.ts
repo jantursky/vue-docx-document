@@ -20,5 +20,7 @@ export default defineMeta({
     'migrating-from-docx',
     'troubleshooting',
     'testing',
+    'accessibility',
+    'escape-hatch',
   ],
 })

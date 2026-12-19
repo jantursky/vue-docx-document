@@ -1,0 +1,56 @@
+---
+title: Accessibility
+description: What the library and the preview do for screen readers and keyboards, and what your documents and pages still need.
+---
+
+Two parts of this are the library's job and two are yours. The library gives the preview accessible names, announcements and a keyboard path. Your document carries the structure and the alt text that Word reads, and your page carries the controls around the preview.
+
+## What the preview does
+
+`<DocxPreview>` is for sighted and assistive-tech readers alike:
+
+- **Status.** A polite `role="status"` region reads "Loading preview" while the pages are drawn, then goes quiet. Errors are read once, from the error message.
+- **Pages.** Each page is an `<article>` named "Page 2 of 5", counted across every section. Headers, footers and blank pages are included.
+- **Keyboard.** Pages wider than the preview sit in a scroll region. It takes focus with Tab and scrolls with the arrow keys. A preview whose pages fit has no extra tab stop.
+- **Name.** The region is named by the `label` prop, `Document preview` by default. If a page has more than one preview, give each one its own label.
+
+```vue
+<DocxPreview :document="ContractDocument" :scale="1.5" label="Services agreement preview" />
+```
+
+See [Preview](/guides/preview#status-and-keyboard-access) for the markup.
+
+## What the document needs
+
+A `.docx` file is read by Word and by screen readers through its own structure, so the same rules apply as for any Word file:
+
+- **Title.** Set `title` on `<Document>`. Word shows it as the window title and assistive tech reads it on open.
+- **Language.** Set `language` on `<Document>`, such as `en-US` or `sk-SK`, so spelling and screen readers use the right voice.
+- **Headings.** Use `heading="title"` or `heading` `1` to `6` for headings, not bold text. The navigation pane, the table of contents and screen-reader heading lists use the heading style.
+- **Images.** Give every meaningful `<Image>` an `alt` text. Decorative images can have an empty `alt=""`.
+- **Tables.** Mark the first row with `header` on `<TableRow>` so it repeats on each page and is announced as a header.
+- **Links.** Write link text that makes sense out of context: "Read the terms", not "click here".
+
+```vue
+<Document title="Quarterly report" language="en-GB">
+  <Section>
+    <Paragraph heading="title">Quarterly report</Paragraph>
+    <Image src="/charts/revenue.png" alt="Revenue rose in every quarter of 2026" :width="400" :height="240" />
+  </Section>
+</Document>
+```
+
+## What your page needs
+
+The library does not style the controls around the preview, so check these yourself:
+
+- **Touch targets.** The demo app makes buttons, toggles and inputs at least 44 px tall under `(pointer: coarse)`. Do the same for your own controls.
+- **Reduced motion.** The demo turns off transitions and smooth scrolling under `prefers-reduced-motion: reduce`. The preview itself does not animate.
+- **Labels.** Every zoom slider, toggle and file input needs a label. The demo's zoom slider is labelled by its text.
+- **Errors.** Show the error where the user is working, and keep the `error` slot's text specific, such as "Could not draw this document (image-failed)".
+
+## What is tested
+
+The demo app runs an axe audit on the overview and the generator, at desktop and mobile widths, and measures touch targets on Pixel 7 and iPhone 14 emulation. The e2e suite also checks that no element keeps a transition or animation under reduced motion. See `apps/example/e2e/a11y.spec.ts` in the repository.
+
+Automated checks catch missing names and low contrast. They do not replace a test with a screen reader; try your document with one before you ship it.
