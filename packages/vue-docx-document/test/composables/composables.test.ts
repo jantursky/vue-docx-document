@@ -67,7 +67,7 @@ describe('useDocx', () => {
         return () => h('div')
       }),
     )
-    await until(() => result!.error.value instanceof TypeError)
+    await until(() => result!.error.value?.cause instanceof TypeError)
     expect(result!.loading.value).toBe(false)
     names.value = ['ok']
     await until(() => result!.blob.value !== null)
@@ -106,7 +106,7 @@ describe('useDocx', () => {
     expect(older).not.toBe(newer)
     const failing = scope.run(() => useDocx(Names, { names: [null] }, { auto: false }))!
     expect(await Promise.all([failing.update(), failing.update()])).toEqual([null, null])
-    expect(failing.error.value).toBeInstanceOf(TypeError)
+    expect(failing.error.value?.cause).toBeInstanceOf(TypeError)
     scope.stop()
   })
 
@@ -151,7 +151,7 @@ describe('useDocxModel', () => {
     await until(() => result!.model.value !== null)
     const good = result!.model.value
     names.value = [null]
-    await until(() => result!.error.value instanceof TypeError)
+    await until(() => result!.error.value?.cause instanceof TypeError)
     expect(result!.model.value).toBe(good)
     expect(result!.loading.value).toBe(false)
     names.value = ['b']
@@ -165,7 +165,7 @@ describe('useDocxModel', () => {
         return () => h('div')
       }),
     )
-    await until(() => result!.error.value instanceof TypeError)
+    await until(() => result!.error.value?.cause instanceof TypeError)
     expect(result!.model.value).toBeNull()
     failing.unmount()
   })
@@ -179,7 +179,7 @@ describe('useDocxModel', () => {
     const broken = effectScope()
     const failing = broken.run(() => useDocxModel(Names, { names: [null] }))!
     expect(await Promise.all([failing.update(), failing.update()])).toEqual([null, null])
-    expect(failing.error.value).toBeInstanceOf(TypeError)
+    expect(failing.error.value?.cause).toBeInstanceOf(TypeError)
     scope.stop()
     broken.stop()
   })

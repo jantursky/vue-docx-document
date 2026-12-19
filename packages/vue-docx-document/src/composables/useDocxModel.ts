@@ -11,6 +11,7 @@ import {
 } from 'vue'
 
 import { createDocx, type DocxInstance } from '../core/docx'
+import { asDocxError } from '../core/errors'
 import type { DocxModel } from '../core/model'
 import type { ResolveOptions } from '../core/resolve'
 
@@ -24,7 +25,7 @@ export interface UseDocxModelOptions extends ResolveOptions {
 export interface UseDocxModelReturn {
   model: Readonly<Ref<DocxModel | null>>
   loading: Readonly<Ref<boolean>>
-  error: Readonly<Ref<unknown>>
+  error: Readonly<Ref<Error | null>>
   update: () => Promise<DocxModel | null>
 }
 
@@ -37,7 +38,7 @@ export function useDocxModel(
   const { debounce = 50, ...resolveOptions } = options
   const model = shallowRef<DocxModel | null>(null)
   const loading = ref(true)
-  const error = shallowRef<unknown>(null)
+  const error = shallowRef<Error | null>(null)
   let instance: DocxInstance | undefined
   let stop: (() => void) | undefined
   let disposed = false
@@ -56,7 +57,7 @@ export function useDocxModel(
       error.value = null
       return result
     } catch (caught) {
-      if (current === run) error.value = caught
+      if (current === run) error.value = asDocxError(caught)
       return null
     } finally {
       if (current === run) loading.value = false

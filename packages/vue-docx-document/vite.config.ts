@@ -7,8 +7,11 @@ import dts from 'vite-plugin-dts'
 
 const root = (path: string): string => resolve(import.meta.dirname, path)
 
-const pkg = JSON.parse(readFileSync(root('package.json'), 'utf8')) as { dependencies: Record<string, string> }
-const external = ['vue', ...Object.keys(pkg.dependencies)]
+const pkg = JSON.parse(readFileSync(root('package.json'), 'utf8')) as {
+  dependencies: Record<string, string>
+  peerDependencies: Record<string, string>
+}
+const external = ['vue', ...Object.keys(pkg.dependencies), ...Object.keys(pkg.peerDependencies)]
 const isExternal = (id: string): boolean =>
   id.startsWith('node:') || external.some((name) => id === name || id.startsWith(`${name}/`))
 
@@ -23,7 +26,7 @@ export default defineConfig({
   ],
   build: {
     lib: {
-      entry: { index: root('src/index.ts') },
+      entry: { index: root('src/index.ts'), testing: root('src/testing/index.ts') },
       // ESM only, like Vue's own runtime build.
       formats: ['es'],
       fileName: (_format, name) => `${name}.js`,

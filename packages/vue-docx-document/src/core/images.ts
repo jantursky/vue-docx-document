@@ -1,11 +1,12 @@
 import type { ImageSource, ImageType } from '../components/types'
+import { DocxError } from './errors'
 import { PT_PER_IN, PX_PER_IN, round } from './units'
 
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024
 
-// Typed this way so a call narrows like a `throw`.
+// Typed this way so a call narrows like a `throw`. Its path is filled in by the caller.
 const fail: (message: string) => never = (message) => {
-  throw new Error(`[vue-docx-document] ${message}`)
+  throw new DocxError('image-failed', `[vue-docx-document] ${message}`)
 }
 
 const describe = (src: string): string => (src.length > 60 ? `${src.slice(0, 57)}...` : src)

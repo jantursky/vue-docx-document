@@ -116,6 +116,8 @@ See [Supported environments](https://vue-docx-document-docs.vercel.app/guides/su
 | `createDocx(document, props?)`                                          | The low-level handle: `toBlob()`, `toBuffer()`, `toBase64()`, `toModel()`, `toDocx()`, `onChange()`, `unmount()`. |
 | `toDocx(model)`, `writeModel(model, output)`                            | The `docx` `Document` object for anything the components don't cover, or the file written from a model.           |
 | `toPoints(length)`                                                      | Converts a `Length` such as `'2.5cm'` to points.                                                                  |
+| `DocxError`                                                             | The error a failed render rejects with: a `code`, the node `path` in the tree and the original `cause`.           |
+| `vue-docx-document/testing`: `renderToText`, `renderToParts`            | Test a document component: the body text, or the XML parts of the file. Needs `jszip` installed.                  |
 
 Lengths are points when you pass a number, or a string with a unit: `'12pt'`, `'16px'`, `'1in'`, `'2.5cm'`, `'20mm'`. Font sizes are points, as in Word.
 

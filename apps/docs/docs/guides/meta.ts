@@ -19,5 +19,6 @@ export default defineMeta({
     'one-template-two-formats',
     'migrating-from-docx',
     'troubleshooting',
+    'testing',
   ],
 })

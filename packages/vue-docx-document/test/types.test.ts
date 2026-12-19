@@ -81,6 +81,7 @@ describe('public types', () => {
         'DOCX_MIME',
         'Document',
         'DocxDownloadButton',
+        'DocxError',
         'DocxPreview',
         'Footer',
         'Footnote',

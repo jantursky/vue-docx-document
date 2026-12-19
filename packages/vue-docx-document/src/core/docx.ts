@@ -1,6 +1,7 @@
 import type { Document as DocxDocument } from 'docx'
 import { h, toValue, type Component, type ComponentPublicInstance, type MaybeRefOrGetter } from 'vue'
 
+import { asDocxError, DocxError } from './errors'
 import { DOCX_MIME } from './mime'
 import type { DocxModel } from './model'
 import { createRoot } from './nodes'
@@ -59,13 +60,13 @@ export const createDocx = (document: Component, props?: MaybeRefOrGetter<Props |
   let mounted = true
 
   const toModel = (options?: ResolveOptions): Promise<DocxModel> => {
-    if (!mounted) return Promise.reject(new Error('[vue-docx-document] This document was unmounted.'))
+    if (!mounted) return Promise.reject(new DocxError('unmounted', '[vue-docx-document] This document was unmounted.'))
     try {
       const [failure] = failures.values()
       if (failures.size > 0) throw failure
       return resolve(snapshot(root), options)
     } catch (error) {
-      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
+      return Promise.reject(asDocxError(error))
     }
   }
 

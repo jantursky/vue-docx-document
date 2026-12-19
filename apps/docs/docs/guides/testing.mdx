@@ -1,0 +1,42 @@
+---
+title: Testing your documents
+description: Check the text and XML of a document component in your own tests, with the vue-docx-document/testing entry.
+---
+
+`vue-docx-document/testing` renders a document component and returns what your test needs to check: the visible text, or the XML parts of the file. It is a separate entry point, so the main bundle does not carry it.
+
+The entry reads the written file with `jszip`. It is an optional peer dependency, so install it next to your tests:
+
+```bash
+npm install -D jszip
+```
+
+If it is missing, the helpers reject with a message that gives this command.
+
+## Text of the body
+
+`renderToText(component, props?)` returns the text of the body, one line per paragraph, in order:
+
+```ts
+import { renderToText } from 'vue-docx-document/testing'
+import { expect, it } from 'vitest'
+
+it('writes the greeting', async () => {
+  expect(await renderToText(Invoice, { customer: 'Acme' })).toBe('Invoice\nFor Acme')
+})
+```
+
+Entities such as `&amp;` come back decoded. Text in tables is part of the body and comes back in document order. Headers, footers and footnotes are separate parts of the file and are not returned.
+
+## XML parts
+
+`renderToParts(component, props?)` returns the XML and relationship parts of the file, keyed by path. Use it when a text check is not enough, such as a bookmark, a style or a field:
+
+```ts
+import { renderToParts } from 'vue-docx-document/testing'
+
+const parts = await renderToParts(Invoice, { customer: 'Acme' })
+expect(parts['word/document.xml']).toContain('w:bookmarkStart')
+```
+
+Both helpers render the component once, as `renderToBuffer` does, and accept the same props.

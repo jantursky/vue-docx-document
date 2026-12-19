@@ -14,13 +14,17 @@ try {
   const [packed] = JSON.parse(run('npm', ['pack', '--json', '--pack-destination', dir], packageDir))
   const files = packed.files.map((file) => file.path).sort()
   const allowed =
-    /^(dist\/index\.(js|js\.map|d\.ts)|dist\/chunks\/[\w.-]+\.(js|js\.map)|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/
+    /^(dist\/(index|testing)\.(js|js\.map|d\.ts)|dist\/chunks\/[\w.-]+\.(js|js\.map)|README\.md|CHANGELOG\.md|LICENSE|package\.json)$/
   const unexpected = files.filter((file) => !allowed.test(file))
   if (unexpected.length > 0) throw new Error(`Unexpected files in the tarball: ${unexpected.join(', ')}`)
   console.log(`tarball: ${packed.filename}, ${files.length} files, ${(packed.size / 1024).toFixed(1)} kB`)
 
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'consumer', private: true, type: 'module' }))
-  run('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error', `./${packed.filename}`, 'vue@^3.5.0'], dir)
+  run(
+    'npm',
+    ['install', '--no-audit', '--no-fund', '--loglevel=error', `./${packed.filename}`, 'vue@^3.5.0', 'jszip@^3.10.2'],
+    dir,
+  )
 
   writeFileSync(
     join(dir, 'consumer.js'),
@@ -37,16 +41,33 @@ console.log('rendered ' + bytes.length + ' bytes from the installed package')
   )
   console.log(run('node', ['consumer.js'], dir).trim())
 
+  // The testing entry reads the file with jszip, which the consumer installs next to it.
+  writeFileSync(
+    join(dir, 'consumer-testing.js'),
+    `import { h } from 'vue'
+import { Document, Paragraph, Section } from 'vue-docx-document'
+import { renderToText } from 'vue-docx-document/testing'
+
+const Hello = { render: () => h(Document, null, () => h(Section, null, () => [h(Paragraph, null, () => 'Hello'), h(Paragraph, null, () => 'World')])) }
+const text = await renderToText(Hello)
+if (text !== 'Hello\\nWorld') throw new Error('renderToText returned ' + JSON.stringify(text))
+console.log('testing entry works from the installed package')
+`,
+  )
+  console.log(run('node', ['consumer-testing.js'], dir).trim())
+
   // Vue's production build drops a failing component quietly unless the error is caught.
   writeFileSync(
     join(dir, 'consumer-error.js'),
     `import { h } from 'vue'
-import { Document, Paragraph, Section, renderToBuffer } from 'vue-docx-document'
+import { Document, DocxError, Paragraph, Section, renderToBuffer } from 'vue-docx-document'
 
 const Broken = { render: () => h(Paragraph, () => null.name) }
 const Doc = { render: () => h(Document, () => h(Section, () => [h(Paragraph, () => 'Kept'), h(Broken)])) }
 const error = await renderToBuffer(Doc).then(() => null, (caught) => caught)
-if (!(error instanceof TypeError)) throw new Error('A render error did not reject: ' + String(error))
+if (!(error instanceof DocxError) || !(error.cause instanceof TypeError)) {
+  throw new Error('A render error did not reject with its cause: ' + String(error))
+}
 console.log('render errors reject in production')
 `,
   )

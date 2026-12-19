@@ -1,5 +1,6 @@
 import type * as Docx from 'docx'
 
+import { asDocxError, DocxError } from './errors'
 import { DOCX_MIME } from './mime'
 import { headingStyleId, HEADING_LEVELS, TOC_TITLE } from './defaults'
 import type {
@@ -23,6 +24,12 @@ import { PT_PER_IN, PX_PER_IN } from './units'
 export interface WriteOptions {
   /** Pretty-print the XML inside the file, for debugging. */
   prettify?: boolean
+  /**
+   * Called with the `docx` Document before it is packed, for what the components don't cover,
+   * such as document properties. Change it in place, or return a replacement. A throw rejects
+   * the write with a `DocxError` of code `render-failed`.
+   */
+  transform?: (document: Docx.Document) => Docx.Document | undefined | Promise<Docx.Document | undefined>
 }
 
 export interface OutputTypes {
@@ -136,7 +143,8 @@ const builder = (d: Engine) => {
       altText: defined({ name: model.title ?? model.alt ?? 'Image', description: model.alt, title: model.title }),
     }
     if (model.type === 'svg') {
-      if (!model.fallback) throw new Error('[vue-docx-document] An SVG image needs a fallback.')
+      if (!model.fallback)
+        throw new DocxError('svg-needs-fallback', '[vue-docx-document] An SVG image needs a fallback.')
       return new d.ImageRun({ ...shared, type: 'svg', data: model.data, fallback: model.fallback })
     }
     return new d.ImageRun({ ...shared, type: model.type, data: model.data })
@@ -382,6 +390,15 @@ const builder = (d: Engine) => {
 /** Builds the `docx` Document for a model. Loads `docx` on first use. */
 export const toDocx = async (model: DocxModel): Promise<Docx.Document> => builder(await loadDocx())(model)
 
+const transformed = async (document: Docx.Document, transform: WriteOptions['transform']): Promise<Docx.Document> => {
+  if (!transform) return document
+  try {
+    return (await transform(document)) ?? document
+  } catch (error) {
+    throw asDocxError(error)
+  }
+}
+
 /** Writes a model to a .docx file in the given form. */
 export const writeModel = async <T extends OutputType>(
   model: DocxModel,
@@ -389,7 +406,7 @@ export const writeModel = async <T extends OutputType>(
   options: WriteOptions = {},
 ): Promise<OutputTypes[T]> => {
   const { Packer } = await loadDocx()
-  const document = await toDocx(model)
+  const document = await transformed(await toDocx(model), options.transform)
   const prettify = options.prettify ?? false
   if (output === 'base64') return (await Packer.pack(document, 'base64', prettify)) as OutputTypes[T]
   const bytes = await Packer.pack(document, 'uint8array', prettify)

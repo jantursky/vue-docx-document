@@ -10,10 +10,15 @@ All notable changes to `vue-docx-document` are listed here. The format follows [
 - Warnings are `{ code, message, section, element }` objects. Match on `code`: `misplaced-element`, `dropped-text`, `missing-section`, `image-failed`, `unsafe-link` or `missing-bookmark`.
 - A `loadImage` option loads image sources that are not data URIs, in place of `fetch`, for files on disk, authenticated assets or a scheme of your own.
 - Image URLs time out after 10 seconds. The `imageTimeout` option changes that.
+- `DocxError`, an `Error` subclass with a `code` (`render-failed`, `misplaced-element`, `image-failed`, `svg-needs-fallback`, `invalid-value` or `unmounted`), the `path` of the node in the document tree and the original failure as `cause`. Every error from a render is one now, and messages keep their text.
+- `WriteOptions.transform(document)` runs once per write, just before the file is packed. Return a replacement `docx` Document to pack instead, or return nothing. A throw rejects the write with a `render-failed` `DocxError`.
+- The `vue-docx-document/testing` entry with `renderToText()`, which returns the body text one line per paragraph, and `renderToParts()`, which returns the XML parts of the file. It reads the file with `jszip`, an optional peer dependency. The entry adds 13.49 kB gzip, most of it the library core it renders with; the main entry measures 21.49 kB gzip, within its raised 26 kB budget.
 
 ### Changed
 
 - A warning that goes to the console repeats once per render, instead of once per process.
+- A failure while rendering reaches the caller as a `DocxError`, with the original value as `cause`. A component that throws a string, not an `Error`, still rejects with its text as the message. Code that matched the error with `instanceof TypeError` should check `error.cause` instead.
+- The `error` ref of `useDocx` and `useDocxModel` is typed `Error | null` and holds a `DocxError` for failures from this library.
 
 ## [1.0.2] - 2026-11-15
 

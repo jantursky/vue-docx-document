@@ -2,6 +2,7 @@ import JSZip from 'jszip'
 import { defineComponent, h, type PropType, type VNodeChild } from 'vue'
 
 import { Document, Paragraph, Section } from '../src'
+import { readParts } from '../src/testing/zip'
 
 /** A document with one section that renders `children`. */
 export const singleSection = (
@@ -12,15 +13,8 @@ export const singleSection = (
 
 export const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-/** The XML parts of a written .docx, by path. */
-export const unzip = async (bytes: Uint8Array): Promise<Record<string, string>> => {
-  const zip = await JSZip.loadAsync(bytes)
-  const out: Record<string, string> = {}
-  for (const [name, file] of Object.entries(zip.files)) {
-    if (!file.dir && /\.(xml|rels)$/.test(name)) out[name] = await file.async('string')
-  }
-  return out
-}
+/** The XML parts of a written .docx, by path. The same reader the testing entry ships. */
+export const unzip = readParts
 
 /** Every file name in a written .docx. */
 export const fileNames = async (bytes: Uint8Array): Promise<string[]> =>

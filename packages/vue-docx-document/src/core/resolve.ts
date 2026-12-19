@@ -30,6 +30,7 @@ import {
   PAGE_MARGIN,
   PAGE_SIZES,
 } from './defaults'
+import { DocxError, type DocxErrorCode } from './errors'
 import { createReporter, PREFIX, type DiagnosticOptions, type Reporter, type WarningCode } from './diagnostics'
 import { fitImage, intrinsicSize, loadImage, sniffType, type ImageCache, type ImageOptions } from './images'
 import type {
@@ -81,9 +82,31 @@ const NAMES: Record<string, string> = {
 
 const tag = (type: string): string => `<${NAMES[type] ?? type}>`
 
+/**
+ * The elements the walk is in, for the path of an error. Each step pushes its element and pops
+ * it again before returning, so the trail is empty between synchronous walks and no render sees
+ * another's.
+ */
+const trail: string[] = []
+
+const at = <T>(segment: string, walk: () => T): T => {
+  trail.push(segment)
+  try {
+    return walk()
+  } finally {
+    trail.pop()
+  }
+}
+
+/** `TableRow[0]` for the first row among the element siblings of its parent. */
+const step = (node: TreeNode, index: number): string => `${NAMES[node.type] ?? node.type}[${index}]`
+
+/** The path of the element being walked. Empty outside the walk, such as in an image load that runs later. */
+const here = (): string => (trail.length > 0 ? ['Document', ...trail].join(' > ') : '')
+
 // Typed this way so a call narrows like a `throw`.
-const fail: (message: string) => never = (message) => {
-  throw new Error(`[vue-docx-document] ${message}`)
+const fail: (message: string, code?: DocxErrorCode) => never = (message, code = 'invalid-value') => {
+  throw new DocxError(code, `${PREFIX} ${message}`, { path: here() })
 }
 
 /** The one parent some elements need. */
@@ -112,6 +135,16 @@ const INLINE = new Set<string>([
 const SAFE_LINK = /^(https?|mailto|tel):/i
 
 const BOOKMARK_ID = /^[A-Za-z]\w{0,39}$/
+
+/** The error code of each warning kind, for the same problem thrown in a strict render. */
+const ERROR_CODES: Record<WarningCode, DocxErrorCode> = {
+  'misplaced-element': 'misplaced-element',
+  'dropped-text': 'invalid-value',
+  'missing-section': 'invalid-value',
+  'image-failed': 'image-failed',
+  'unsafe-link': 'invalid-value',
+  'missing-bookmark': 'invalid-value',
+}
 
 interface State {
   report: Reporter
@@ -152,7 +185,7 @@ const warn = (state: State, code: WarningCode, message: string, element?: string
  * returns nothing, so the caller leaves the element out.
  */
 const invalid = (state: State, code: WarningCode, message: string, element: string): [] => {
-  if (!state.report.lenient) fail(message)
+  if (!state.report.lenient) fail(message, ERROR_CODES[code])
   warn(state, code, message, element)
   return []
 }
@@ -227,18 +260,31 @@ const textItems = (text: string, style: RunStyleModel): InlineModel[] =>
 const loadInto = async (model: ImageModel, props: ImageProps, state: State): Promise<void> => {
   const load = (src: ImageProps['src']) => loadImage(src, state.images, state.imageOptions)
   const data = await load(props.src)
-  const type = props.type ?? sniffType(data) ?? fail('An <Image> src is not a PNG, JPEG, GIF, BMP or SVG image.')
+  const type =
+    props.type ?? sniffType(data) ?? fail('An <Image> src is not a PNG, JPEG, GIF, BMP or SVG image.', 'image-failed')
   const size = fitImage(intrinsicSize(data, type), optionalPoints(props.width), optionalPoints(props.height))
   Object.assign(model, { data, type, width: size.width, height: size.height })
   if (type !== 'svg') return
   if (props.fallback == null) {
-    fail("An SVG <Image> needs a fallback: a PNG, JPEG, GIF or BMP image that Word shows where it can't draw SVG.")
+    fail(
+      "An SVG <Image> needs a fallback: a PNG, JPEG, GIF or BMP image that Word shows where it can't draw SVG.",
+      'svg-needs-fallback',
+    )
   }
   const fallback = await load(props.fallback)
   const fallbackType = sniffType(fallback)
   if (!fallbackType || fallbackType === 'svg')
-    fail('The fallback of an SVG <Image> must be a PNG, JPEG, GIF or BMP image.')
+    fail('The fallback of an SVG <Image> must be a PNG, JPEG, GIF or BMP image.', 'svg-needs-fallback')
   model.fallback = { data: fallback, type: fallbackType }
+}
+
+/** The same error with the path of the element it is about, when it has none yet. */
+const located = (error: unknown, path: string): DocxError => {
+  if (error instanceof DocxError) {
+    return error.path ? error : new DocxError(error.code, error.message, { path, cause: error.cause })
+  }
+  const message = error instanceof Error ? error.message : String(error)
+  return new DocxError('image-failed', message, { path, cause: error })
 }
 
 const image = (node: TreeNode, ctx: Context): ImageModel => {
@@ -248,7 +294,11 @@ const image = (node: TreeNode, ctx: Context): ImageModel => {
   if (props.alt !== undefined) model.alt = props.alt
   if (props.title !== undefined) model.title = props.title
   const { state } = ctx
-  const loading = loadInto(model, props, state)
+  const path = here()
+  // The load runs after the walk, so the error takes the path of the image from here.
+  const loading = loadInto(model, props, state).catch((error: unknown) => {
+    throw located(error, path)
+  })
   if (!state.report.lenient) {
     state.tasks.push(loading)
     return model
@@ -525,7 +575,9 @@ const row = (node: TreeNode, ctx: Context, run: RunStyleModel): RowModel => {
     header: Boolean(props.header),
     cantSplit: Boolean(props.cantSplit),
     height: optionalPoints(props.height),
-    cells: structuralChildren(node, TYPES.cell, ctx.state).map((child) => cell(child, ctx, rowRun, background)),
+    cells: structuralChildren(node, TYPES.cell, ctx.state).map((child, index) =>
+      at(step(child, index), () => cell(child, ctx, rowRun, background)),
+    ),
   })
 }
 
@@ -541,7 +593,9 @@ const table = (node: TreeNode, ctx: Context): TableModel => {
     align: props.align,
     borders: tableBorders(props.borders),
     cellPadding: lengthSides(props.cellPadding),
-    rows: structuralChildren(node, TYPES.row, ctx.state).map((child) => row(child, ctx, run)),
+    rows: structuralChildren(node, TYPES.row, ctx.state).map((child, index) =>
+      at(step(child, index), () => row(child, ctx, run)),
+    ),
   })
 }
 
@@ -589,11 +643,13 @@ const blocks = (children: Child[], ctx: Context): BlockModel[] => {
       out.push({ kind: 'paragraph', style: withCompact(defined({ align: ctx.align }), ctx), children: content })
     }
   }
+  let index = -1
   for (const child of children) {
+    if (typeof child !== 'string') index += 1
     if (typeof child === 'string' || INLINE.has(child.type)) loose.push(child)
     else {
       flush()
-      out.push(...block(child, ctx))
+      out.push(...at(step(child, index), () => block(child, ctx)))
     }
   }
   flush()
@@ -712,15 +768,19 @@ export const resolve = async (tree: TreeNode, options: ResolveOptions = {}): Pro
   }
   const sections: SectionModel[] = []
   const document = tag(TYPES.document)
+  let index = -1
   for (const child of tree.children) {
     if (typeof child === 'string') {
       const message = `Text "${child.trim().slice(0, 40)}" inside ${document} is dropped. Put it in a <Section>.`
       warn(state, 'dropped-text', message, document)
-    } else if (child.type === TYPES.section) {
+      continue
+    }
+    index += 1
+    if (child.type === TYPES.section) {
       state.section = sections.length + 1
-      sections.push(section(child, state))
+      sections.push(at(step(child, index), () => section(child, state)))
       state.section = undefined
-    } else misplaced(state, child.type, TYPES.document)
+    } else at(step(child, index), () => misplaced(state, child.type, TYPES.document))
   }
   if (sections.length === 0) {
     invalid(state, 'missing-section', `${document} needs at least one <Section>.`, document)

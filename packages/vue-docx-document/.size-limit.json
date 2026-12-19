@@ -4,7 +4,7 @@
     "path": "dist/index.js",
     "ignore": ["vue", "docx"],
     "gzip": true,
-    "limit": "22 kB"
+    "limit": "26 kB"
   },
   {
     "name": "With docx, which loads on first export",
@@ -13,5 +13,12 @@
     "ignore": ["vue"],
     "gzip": true,
     "limit": "300 kB"
+  },
+  {
+    "name": "Testing helpers",
+    "path": "dist/testing.js",
+    "ignore": ["vue", "docx", "jszip", "vue-docx-document"],
+    "gzip": true,
+    "limit": "14 kB"
   }
 ]

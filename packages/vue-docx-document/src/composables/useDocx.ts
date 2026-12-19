@@ -11,6 +11,7 @@ import {
 } from 'vue'
 
 import { createDocx, type DocxInstance, type RenderOptions } from '../core/docx'
+import { asDocxError } from '../core/errors'
 
 type Props = Record<string, unknown>
 
@@ -28,7 +29,7 @@ export interface UseDocxReturn {
   blob: Readonly<Ref<Blob | null>>
   url: Readonly<Ref<string | null>>
   loading: Readonly<Ref<boolean>>
-  error: Readonly<Ref<unknown>>
+  error: Readonly<Ref<Error | null>>
   /** Renders now and resolves with the new Blob. */
   update: () => Promise<Blob | null>
 }
@@ -46,7 +47,7 @@ export function useDocx(
   const blob = shallowRef<Blob | null>(null)
   const url = ref<string | null>(null)
   const loading = ref(auto)
-  const error = shallowRef<unknown>(null)
+  const error = shallowRef<Error | null>(null)
   let instance: DocxInstance | undefined
   let stop: (() => void) | undefined
   let disposed = false
@@ -94,7 +95,7 @@ export function useDocx(
       error.value = null
       return result
     } catch (caught) {
-      if (current === run) error.value = caught
+      if (current === run) error.value = asDocxError(caught)
       return null
     } finally {
       if (current === run) loading.value = false

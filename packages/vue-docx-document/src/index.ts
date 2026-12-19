@@ -37,6 +37,7 @@ export {
   type DocxInstance,
   type RenderOptions,
 } from './core/docx'
+export { DocxError, type DocxErrorCode, type DocxErrorOptions } from './core/errors'
 export type { ResolveOptions } from './core/resolve'
 export type { DiagnosticOptions, DocxWarning, WarningCode } from './core/diagnostics'
 export type { ImageOptions } from './core/images'

@@ -62,8 +62,14 @@ describe('render errors', () => {
   const text = async (instance: ReturnType<typeof createDocx>) => JSON.stringify(await instance.toModel())
 
   it('rejects with the error of a component that failed to render', async () => {
-    await expect(renderToModel(Names, { names: ['a', null] })).rejects.toThrow(TypeError)
-    await expect(renderToBuffer(Names, { names: [null] })).rejects.toThrow(TypeError)
+    await expect(renderToModel(Names, { names: ['a', null] })).rejects.toMatchObject({
+      code: 'render-failed',
+      cause: expect.any(TypeError),
+    })
+    await expect(renderToBuffer(Names, { names: [null] })).rejects.toMatchObject({
+      code: 'render-failed',
+      cause: expect.any(TypeError),
+    })
     const Thrower = defineComponent(() => () => {
       // eslint-disable-next-line @typescript-eslint/only-throw-error -- a component may throw anything
       throw 'not an Error'
@@ -77,13 +83,13 @@ describe('render errors', () => {
     expect(await text(instance)).toContain('"A"')
     names.value = [null]
     await nextTick()
-    await expect(instance.toModel()).rejects.toThrow(TypeError)
+    await expect(instance.toModel()).rejects.toMatchObject({ code: 'render-failed', cause: expect.any(TypeError) })
     names.value = ['b']
     await nextTick()
     expect(await text(instance)).toContain('"B"')
     names.value = ['c', null]
     await nextTick()
-    await expect(instance.toModel()).rejects.toThrow(TypeError)
+    await expect(instance.toModel()).rejects.toMatchObject({ code: 'render-failed', cause: expect.any(TypeError) })
     names.value = ['c']
     await nextTick()
     expect(await text(instance)).toContain('"C"')
