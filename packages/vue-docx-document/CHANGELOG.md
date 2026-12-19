@@ -4,6 +4,8 @@ All notable changes to `vue-docx-document` are listed here. The format follows [
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-19
+
 ### Changed
 
 - `DocxPreview` keeps each block's measured height between updates, keyed by its content and column width. Editing one paragraph of a long document measures that paragraph only. Blocks with images, and any layout while a font is still loading, are measured every time.
@@ -65,7 +67,8 @@ All notable changes to `vue-docx-document` are listed here. The format follows [
 
 - First release.
 
-[Unreleased]: https://github.com/jantursky/vue-docx-document/compare/1.1.2...HEAD
+[Unreleased]: https://github.com/jantursky/vue-docx-document/compare/1.2.0...HEAD
+[1.2.0]: https://github.com/jantursky/vue-docx-document/compare/1.1.2...1.2.0
 [1.1.2]: https://github.com/jantursky/vue-docx-document/compare/1.1.1...1.1.2
 [1.1.1]: https://github.com/jantursky/vue-docx-document/compare/1.1.0...1.1.1
 [1.1.0]: https://github.com/jantursky/vue-docx-document/compare/1.0.2...1.1.0
