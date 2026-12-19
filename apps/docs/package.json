@@ -19,6 +19,6 @@
     "blume": "^2.2.7",
     "vue": "^3.5.45",
     "vue-docx-document": "workspace:*",
-    "vue-pdf-document": "^1.4.0"
+    "vue-pdf-document": "^1.5.1"
   }
 }
