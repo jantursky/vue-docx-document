@@ -4,6 +4,12 @@ All notable changes to `vue-docx-document` are listed here. The format follows [
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-19
+
+### Fixed
+
+- 1.1.1 was tagged but its npm publish did not run: the release workflow's end-to-end test failed first. 1.1.2 ships the same library changes, and the demo test that failed is now stable.
+
 ## [1.1.1] - 2026-12-19
 
 ### Added
@@ -52,7 +58,8 @@ All notable changes to `vue-docx-document` are listed here. The format follows [
 
 - First release.
 
-[Unreleased]: https://github.com/jantursky/vue-docx-document/compare/1.1.1...HEAD
+[Unreleased]: https://github.com/jantursky/vue-docx-document/compare/1.1.2...HEAD
+[1.1.2]: https://github.com/jantursky/vue-docx-document/compare/1.1.1...1.1.2
 [1.1.1]: https://github.com/jantursky/vue-docx-document/compare/1.1.0...1.1.1
 [1.1.0]: https://github.com/jantursky/vue-docx-document/compare/1.0.2...1.1.0
 [1.0.2]: https://github.com/jantursky/vue-docx-document/compare/1.0.1...1.0.2
