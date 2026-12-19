@@ -4,6 +4,8 @@ All notable changes to `vue-docx-document` are listed here. The format follows [
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-19
+
 ### Added
 
 - `DocxPreview` announces its state in a polite `role="status"` region: "Loading preview" while it draws, and nothing once it is done. An error is announced once, by the error message, not by the status region.
@@ -50,7 +52,8 @@ All notable changes to `vue-docx-document` are listed here. The format follows [
 
 - First release.
 
-[Unreleased]: https://github.com/jantursky/vue-docx-document/compare/1.1.0...HEAD
+[Unreleased]: https://github.com/jantursky/vue-docx-document/compare/1.1.1...HEAD
+[1.1.1]: https://github.com/jantursky/vue-docx-document/compare/1.1.0...1.1.1
 [1.1.0]: https://github.com/jantursky/vue-docx-document/compare/1.0.2...1.1.0
 [1.0.2]: https://github.com/jantursky/vue-docx-document/compare/1.0.1...1.0.2
 [1.0.1]: https://github.com/jantursky/vue-docx-document/compare/1.0.0...1.0.1
